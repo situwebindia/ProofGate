@@ -1,0 +1,113 @@
+from gltest import *
+
+
+def test_submit_claim(
+    direct_deploy
+):
+
+    contract = direct_deploy(
+        "contracts/ProofGate.py"
+    )
+
+    claim_id = contract.submit_claim(
+        "GenLayer allows Intelligent Contracts to use AI.",
+        [
+            "https://docs.genlayer.com/"
+        ]
+    )
+
+    assert claim_id == 0
+
+    claim = contract.get_claim(0)
+
+    assert claim["claim"] == (
+        "GenLayer allows Intelligent Contracts to use AI."
+    )
+
+    assert claim["status"] == "PENDING"
+
+
+def test_invalid_short_claim(
+    direct_deploy
+):
+
+    contract = direct_deploy(
+        "contracts/ProofGate.py"
+    )
+
+    with raises(Exception):
+
+        contract.submit_claim(
+            "short",
+            [
+                "https://example.com"
+            ]
+        )
+
+
+def test_invalid_url(
+    direct_deploy
+):
+
+    contract = direct_deploy(
+        "contracts/ProofGate.py"
+    )
+
+    with raises(Exception):
+
+        contract.submit_claim(
+            "This is a sufficiently long test claim.",
+            [
+                "not-a-valid-url"
+            ]
+        )
+
+
+def test_ai_verification(
+    direct_vm,
+    direct_deploy
+):
+
+    direct_vm.mock_web(
+        r"https://example.com.*",
+        """
+        GenLayer Intelligent Contracts can
+        access external data and use AI.
+        """
+    )
+
+    direct_vm.mock_llm(
+        r".*",
+        '''
+        {
+            "verdict": "SUPPORTED",
+            "confidence": 90,
+            "summary": "The supplied evidence supports the claim."
+        }
+        '''
+    )
+
+    contract = direct_deploy(
+        "contracts/ProofGate.py"
+    )
+
+    claim_id = contract.submit_claim(
+        "GenLayer Intelligent Contracts can use AI.",
+        [
+            "https://example.com/evidence"
+        ]
+    )
+
+    contract.verify_claim(
+        claim_id
+    )
+
+    result = contract.get_claim(
+        claim_id
+    )
+
+    assert result["status"] == "VERIFIED"
+
+    assert result["verdict"] == "SUPPORTED"
+
+    assert result["confidence"] == 90
